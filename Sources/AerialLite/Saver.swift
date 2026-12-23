@@ -3,6 +3,11 @@
 import AppKit
 import AVFoundation
 
+enum SaverMode {
+    case saver      // fullscreen, quits on input
+    case wallpaper  // desktop-level windows behind everything, always on
+}
+
 final class Saver: NSObject {
     private var windows: [NSWindow] = []
     private var player: AVQueuePlayer?
@@ -10,12 +15,14 @@ final class Saver: NSObject {
     private var startedAt = Date()
     private var monitors: [Any] = []
     private var heartbeat: Timer?
+    private var mode: SaverMode = .saver
     private(set) var isActive = false
 
     var onFinished: (() -> Void)?
 
-    func start() {
+    func start(mode: SaverMode = .saver) {
         guard !isActive else { return }
+        self.mode = mode
         let videos = Settings.selectedURLs()
         guard !videos.isEmpty else {
             NSLog("AerialLite: no videos in \(Settings.cacheDir) — nothing to play")
@@ -41,7 +48,11 @@ final class Saver: NSObject {
                 contentRect: screen.frame, styleMask: [.borderless],
                 backing: .buffered, defer: false, screen: screen
             )
-            window.level = .screenSaver
+            // Wallpaper mode sits above the desktop wallpaper but below
+            // normal windows (probed CGWindowLevelForKey value -20).
+            window.level = mode == .saver
+                ? .screenSaver
+                : NSWindow.Level(rawValue: Settings.wallpaperLevel)
             window.backgroundColor = .black
             window.setFrame(screen.frame, display: true)
             window.collectionBehavior = [.canJoinAllSpaces, .stationary]
@@ -56,21 +67,56 @@ final class Saver: NSObject {
             window.orderFrontRegardless()
         }
         queue.play()
+        queue.rate = Float(Settings.speed)
+        queue.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                // Skip the initial item assignment: dipping there would
+                // leave the wallpaper layer at opacity 0 (invisible window).
+                guard let self, Date().timeIntervalSince(self.startedAt) > 1 else { return }
+                self.dipFade()
+            }
+        }
         startedAt = Date()
-        NSLog("AerialLite: playing \(videos.count) videos on \(windows.count) screen(s)")
+        NSLog("AerialLite: playing \(videos.count) videos on \(windows.count) screen(s) [\(mode)]")
+        for w in windows {
+            NSLog("AerialLite: win visible=\(w.isVisible) onScreen=\(w.isOnActiveSpace) screen=\(w.screen != nil) level=\(w.level.rawValue) opacity=\(w.contentView?.layer?.opacity ?? -1)")
+        }
 
-        let local = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
-            self?.handleInput()
-            return event
-        }
-        let global = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.handleInput()
-        }
-        if let local { monitors.append(local) }
-        if let global { monitors.append(global) }
+        if mode == .saver {
+            let local = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
+                self?.handleInput()
+                return event
+            }
+            let global = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                self?.handleInput()
+            }
+            if let local { monitors.append(local) }
+            if let global { monitors.append(global) }
         heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             if NSScreen.screens.isEmpty { self?.finish() }
         }
+        }
+    }
+
+    /// Dip-to-black between clips (wallpaper mode parity with Aerial's
+    /// transitions): collapse layer opacity on advance, fade back in.
+    private func dipFade() {
+        guard mode == .wallpaper else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0)
+        for w in windows { w.contentView?.layer?.opacity = 0 }
+        CATransaction.commit()
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.6)
+        CATransaction.setCompletionBlock { [weak self] in
+            for w in self?.windows ?? [] { w.contentView?.layer?.opacity = 1 }
+        }
+        for w in windows { w.contentView?.layer?.opacity = 1 }
+        CATransaction.commit()
+    }
+
+    func setSpeed(_ speed: Double) {
+        player?.rate = Float(speed)
     }
 
     func nextClip() {

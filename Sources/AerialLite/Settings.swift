@@ -9,6 +9,13 @@ enum Settings {
     static var cacheDir: String { string("CacheDir", default: "/Users/Shared/Aerial/Cache") }
     static var shuffle: Bool { int("Shuffle", default: 1) == 1 }
     static var exitDelay: Double { double("ExitDelay", default: 2) }
+    static var speed: Double { double("Speed", default: 1) }
+    /// WindowServer level for wallpaper-mode windows (probe/adjust live).
+    static var wallpaperLevel: Int { int("WallpaperLevel", default: -20) }
+    static var wallpaperMode: Bool {
+        get { defaults.bool(forKey: "WallpaperMode") }
+        set { defaults.set(newValue, forKey: "WallpaperMode") }
+    }
 
     static var defaults: UserDefaults { UserDefaults(suiteName: domain) ?? .standard }
 

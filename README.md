@@ -66,8 +66,14 @@ Menu-bar app (no Dock icon). Menu-bar item → **Play Now / Stop / Next Clip**,
   (AVAssetImageGenerator grabs, cached in `~/Library/Caches/com.aerial.lite/Thumbs`),
   filter box, checkboxes; the persisted selection is exactly what plays
   (nothing selected = whole folder). "Play Selection" restarts playback.
-- **Settings window**: idle delay, shuffle, cache-folder picker — replaces
-  `defaults write` for everyday use.
+- **Settings window**: idle delay, shuffle, cache-folder picker,
+  **wallpaper speed** slider (0.1–4×, applied live) — replaces `defaults write`
+  for everyday use.
+- **Desktop Wallpaper mode**: menu toggle; video windows sit at the desktop
+  window level behind every app window and play continuously (Aerial's
+  wallpaper use-case), with dip-to-black between clips. Level is tunable
+  (`defaults write com.aerial.lite WallpaperLevel <int>`, default -20) if a
+  future macOS moves the wallpaper compositing plane.
 - CLI flags kept for scripting/tests: `--play`, `--settings`, `--playlist`.
 
 ## Build & run

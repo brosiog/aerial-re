@@ -27,6 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--play") {
             saver.start()
+        } else if Settings.wallpaperMode {
+            saver.start(mode: .wallpaper)
+            // wallpaper mode is always-on; no idle trigger needed
         } else {
             idleTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 guard let self, !self.saver.isActive else { return }
@@ -51,6 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         next.isEnabled = saver.isActive
         menu.addItem(next)
         menu.addItem(.separator())
+        let wp = makeItem("Desktop Wallpaper", #selector(toggleWallpaper))
+        wp.state = Settings.wallpaperMode ? .on : .off
+        menu.addItem(wp)
+        menu.addItem(.separator())
         menu.addItem(makeItem("Playlist…", #selector(showPlaylist)))
         menu.addItem(makeItem("Settings…", #selector(showSettings)))
         menu.addItem(makeItem("Open Cache Folder", #selector(openCache)))
@@ -66,6 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         return item
+    }
+
+    @objc private func toggleWallpaper() {
+        Settings.wallpaperMode.toggle()
+        saver.finish()
+        if Settings.wallpaperMode {
+            saver.start(mode: .wallpaper)
+        }
+        refreshMenu()
     }
 
     @objc private func playNow() { saver.start(); refreshMenu() }
@@ -140,6 +156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shuffle.state = Settings.shuffle ? .on : .off
         stack.addArrangedSubview(shuffle)
 
+        // Speed
+        let speed = NSSlider(value: Settings.speed, minValue: 0.1, maxValue: 4,
+                             target: self, action: #selector(saveSpeed(_:)))
+        speed.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        stack.addArrangedSubview(row("Wallpaper speed:", speed))
+
         // Cache folder
         let cacheLabel = NSTextField(labelWithString: Settings.cacheDir)
         cacheLabel.font = .systemFont(ofSize: 11)
@@ -179,6 +201,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Settings.defaults.set(v, forKey: "IdleDelay")
         }
     }
+    @objc private func saveSpeed(_ sender: NSSlider) {
+        Settings.defaults.set(sender.doubleValue, forKey: "Speed")
+        saver.setSpeed(sender.doubleValue)
+    }
+
     @objc private func saveShuffle(_ sender: NSButton) {
         Settings.defaults.set(sender.state == .on ? 1 : 0, forKey: "Shuffle")
     }
