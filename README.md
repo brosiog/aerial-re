@@ -56,12 +56,27 @@ video playback): overlays (clock/weather/music), wallpaper continuity
 snapshots, live-camera feeds, time-of-day rules, download manager, settings
 UI.
 
+## GUI (v1.1+)
+
+Menu-bar app (no Dock icon). Menu-bar item → **Play Now / Stop / Next Clip**,
+**Playlist…**, **Settings…**, **Open Cache Folder**, **Start at Login**,
+**Quit**.
+
+- **Playlist browser**: every cached clip with a generated thumbnail
+  (AVAssetImageGenerator grabs, cached in `~/Library/Caches/com.aerial.lite/Thumbs`),
+  filter box, checkboxes; the persisted selection is exactly what plays
+  (nothing selected = whole folder). "Play Selection" restarts playback.
+- **Settings window**: idle delay, shuffle, cache-folder picker — replaces
+  `defaults write` for everyday use.
+- CLI flags kept for scripting/tests: `--play`, `--settings`, `--playlist`.
+
 ## Build & run
 
 ```sh
-./build.sh                                  # swiftc + bundle + ad-hoc sign
-open build/AerialLite.app --args --play     # start now
-open build/AerialLite.app                   # idle-triggered agent
+./build.sh                                  # swiftc + icon + bundle + ad-hoc sign
+open build/AerialLite.app                   # menu-bar agent (idle-triggered)
+open build/AerialLite.app --args --play     # fullscreen now
+open build/AerialLite.app --args --playlist # open the clip browser
 ```
 
 Settings (all optional):
