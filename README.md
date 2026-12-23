@@ -111,6 +111,12 @@ Run 2026-12-22 (90 s, 4K playback on the lite side):
 | upstream Aerial extensions | IDLE (no saver active) | 6 MB |
 | upstream Aerial, playing | user-reported | ~1 GB (source-documented backlog) |
 
+Footprint-growth fix: AVPlayer's forward read-ahead on local 4K files is now
+capped (`preferredForwardBufferDuration = 2`); measured flat at 25→26 MB over
+190 s, versus an uncapped instance that reached 588 MB (Activity Monitor)
+after hours. `bench.sh` now reports the Activity Monitor-equivalent task
+footprint, not ps RSS.
+
 ## Verified on this machine (2026-12-22, arm64, macOS 27)
 
 - `--play` run: fullscreen Dubai clip rendered (screenshot diff over 6 s →

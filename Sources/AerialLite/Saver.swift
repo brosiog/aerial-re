@@ -30,7 +30,14 @@ final class Saver: NSObject {
         }
         isActive = true
 
-        playlist = videos.map { AVPlayerItem(url: $0) }
+        playlist = videos.map { url in
+            let it = AVPlayerItem(url: url)
+            // Bound AVPlayer's forward read-ahead: on local 4K files it
+            // otherwise buffers compressed samples without limit and the
+            // footprint grows for hours (Activity Monitor: 588 MB).
+            it.preferredForwardBufferDuration = 2
+            return it
+        }
         let queue = AVQueuePlayer(items: playlist)
         queue.actionAtItemEnd = .advance
         queue.automaticallyWaitsToMinimizeStalling = false
@@ -128,7 +135,11 @@ final class Saver: NSObject {
     private func refillIfNeeded() {
         guard isActive, let queue = player, queue.items().isEmpty else { return }
         let videos = Settings.selectedURLs()
-        playlist = videos.map { AVPlayerItem(url: $0) }
+        playlist = videos.map { url in
+            let it = AVPlayerItem(url: url)
+            it.preferredForwardBufferDuration = 2
+            return it
+        }
         queue.removeAllItems()
         for item in playlist {
             queue.insert(item, after: queue.items().last)

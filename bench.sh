@@ -36,7 +36,12 @@ decoder_mb() { ps -A -o rss,comm | awk '/VTDecoderXPCService/ {s+=$1} END {print
 mem_free_pct() { memory_pressure 2>/dev/null | awk '/free percentage/ {print int($NF)}'; }
 swap_mb() { sysctl -n vm.swapusage | awk '{gsub(/[^0-9.]/,"",$4); print int($4/1024)}'; }
 
-lite_mb() { ps -A -o rss,comm | awk '/AerialLite/ {s+=$1} END {printf "%.0f", s/1024}'; }
+# Activity Monitor's "Memory" column == task footprint, not ps RSS.
+lite_mb() {
+  local p
+  p=$(pgrep -x AerialLite | head -1)
+  [ -n "$p" ] && footprint -p "$p" 2>/dev/null | awk '/Footprint:/ {print $4}'
+}
 up_mb() { ps -A -o rss,comm | awk '/Aerial4WallpaperExtension|WallpaperAerialsExtension/ {s+=$1} END {printf "%.0f", s/1024}'; }
 
 {
@@ -54,7 +59,8 @@ run_phase() { # $1 = label
   local end=$((SECONDS + DUR)) peak_lite=0 peak_up=0 phase=IDLE
   while [ $SECONDS -lt $end ]; do
     local L U D F S
-    L=$(lite_mb); U=$(up_mb); D=$(decoder_mb); F=$(mem_free_pct); S=$(swap_mb)
+    L=$(lite_mb); [ -n "$L" ] || L=0
+    U=$(up_mb); D=$(decoder_mb); F=$(mem_free_pct); S=$(swap_mb)
     phase=$(up_playing)
     printf "%6s s  lite=%4sMB  upstream=%4sMB (%s)  decoders=%4sMB  free=%3s%%  swap=%5sMB\n" \
       "$((DUR - (end - SECONDS)))" "$L" "$U" "$phase" "$D" "$F" "$S" >> "$MD"
