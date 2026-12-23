@@ -15,7 +15,7 @@ final class PlaylistWindowController: NSObject, NSTableViewDataSource, NSTableVi
     init(onPlay: @escaping () -> Void) {
         self.onPlay = onPlay
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false
         )
         window.title = "AerialLite Playlist"
@@ -27,7 +27,7 @@ final class PlaylistWindowController: NSObject, NSTableViewDataSource, NSTableVi
         table.addTableColumn(column)
         table.dataSource = self
         table.delegate = self
-        table.rowHeight = 48
+        table.rowHeight = 80
         Thumbnailer.shared.onReady = { [weak self] _ in self?.table.reloadData() }
         table.usesAlternatingRowBackgroundColors = true
 
@@ -117,30 +117,49 @@ final class PlaylistWindowController: NSObject, NSTableViewDataSource, NSTableVi
         let check = NSButton(checkboxWithTitle: name, target: self, action: #selector(toggle(_:)))
         check.state = selected.contains(name) ? .on : .off
         check.tag = row
-        check.font = .systemFont(ofSize: 12)
+        check.font = .systemFont(ofSize: 13)
+        check.lineBreakMode = .byTruncatingMiddle
         check.translatesAutoresizingMaskIntoConstraints = false
 
+        let sizeLabel = NSTextField(labelWithString: prettySize(url))
+        sizeLabel.font = .systemFont(ofSize: 11)
+        sizeLabel.textColor = .secondaryLabelColor
+        sizeLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let texts = NSStackView(views: [check, sizeLabel])
+        texts.orientation = .vertical
+        texts.alignment = .leading
+        texts.spacing = 2
+        texts.translatesAutoresizingMaskIntoConstraints = false
+
         let thumb = NSImageView()
-        thumb.imageScaling = .scaleProportionallyUpOrDown
         thumb.wantsLayer = true
-        thumb.layer?.backgroundColor = NSColor.black.cgColor
-        thumb.layer?.cornerRadius = 4
+        thumb.layer?.contentsGravity = .resizeAspectFill   // consistent 16:9 crop
+        thumb.layer?.cornerRadius = 6
         thumb.layer?.masksToBounds = true
+        thumb.layer?.borderWidth = 1
+        thumb.layer?.borderColor = NSColor.separatorColor.cgColor
         thumb.translatesAutoresizingMaskIntoConstraints = false
-        thumb.image = Thumbnailer.shared.imageOrSchedule(for: url)
+        thumb.image = Thumbnailer.shared.imageOrSchedule(for: url) ?? Thumbnailer.placeholder
 
         let container = NSView()
-        container.addSubview(check)
+        container.addSubview(texts)
         container.addSubview(thumb)
         NSLayoutConstraint.activate([
-            check.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
-            check.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            thumb.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            thumb.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
             thumb.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            thumb.widthAnchor.constraint(equalToConstant: 96),
-            thumb.heightAnchor.constraint(equalToConstant: 54),
+            thumb.widthAnchor.constraint(equalToConstant: 128),
+            thumb.heightAnchor.constraint(equalToConstant: 72),
+            texts.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
+            texts.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            texts.trailingAnchor.constraint(equalTo: thumb.leadingAnchor, constant: -10),
         ])
         return container
+    }
+
+    private func prettySize(_ url: URL) -> String {
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
     @objc private func toggle(_ sender: NSButton) {

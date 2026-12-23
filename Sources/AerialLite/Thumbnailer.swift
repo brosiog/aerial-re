@@ -8,6 +8,17 @@ import Foundation
 
 final class Thumbnailer {
     static let shared = Thumbnailer()
+    /// Dark gradient shown until a real thumbnail is generated.
+    static let placeholder: NSImage = {
+        let img = NSImage(size: NSSize(width: 128, height: 72))
+        img.lockFocus()
+        NSGradient(colors: [NSColor(calibratedWhite: 0.16, alpha: 1),
+                            NSColor(calibratedWhite: 0.07, alpha: 1)])!
+            .draw(in: NSRect(x: 0, y: 0, width: 128, height: 72), angle: -90)
+        img.unlockFocus()
+        return img
+    }()
+
     private let cacheDir: URL
     private var pending = Set<URL>()
     private var inflight = 0
