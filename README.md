@@ -73,6 +73,23 @@ defaults write com.aerial.lite Shuffle 0               # 0 = alphabetical
 defaults write com.aerial.lite ExitDelay 5             # input grace before quitting
 ```
 
+## Bench (`./bench.sh [seconds]`)
+
+Durable harness: samples both stacks every 2 s, writes
+`results/compare-<stamp>.md` and appends to `results/history.csv`. The
+upstream extension only decodes while its saver/wallpaper logic is active,
+so each sample is tagged PLAYING/IDLE from `wallpaper-status.json` + decoder
+CPU; re-run while the real saver is active to record its playback footprint.
+
+Run 2026-12-22 (90 s, 4K playback on the lite side):
+
+| stack | phase | footprint |
+|---|---|---|
+| AerialLite | playing 4K/240fps | **56 MB flat, peak 61 MB** over 90 s |
+| VTDecoderXPCService (system-shared) | — | ~46 MB |
+| upstream Aerial extensions | IDLE (no saver active) | 6 MB |
+| upstream Aerial, playing | user-reported | ~1 GB (source-documented backlog) |
+
 ## Verified on this machine (2026-12-22, arm64, macOS 27)
 
 - `--play` run: fullscreen Dubai clip rendered (screenshot diff over 6 s →
