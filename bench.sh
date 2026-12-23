@@ -40,7 +40,7 @@ swap_mb() { sysctl -n vm.swapusage | awk '{gsub(/[^0-9.]/,"",$4); print int($4/1
 lite_mb() {
   local p
   p=$(pgrep -x AerialLite | head -1)
-  [ -n "$p" ] && footprint -p "$p" 2>/dev/null | awk '/Footprint:/ {print $4}'
+  [ -n "$p" ] && footprint -p "$p" 2>/dev/null | awk '/Footprint:/ {print $5}'
 }
 up_mb() { ps -A -o rss,comm | awk '/Aerial4WallpaperExtension|WallpaperAerialsExtension/ {s+=$1} END {printf "%.0f", s/1024}'; }
 
