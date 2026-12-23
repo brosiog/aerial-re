@@ -35,7 +35,9 @@ final class Saver: NSObject {
             // Bound AVPlayer's forward read-ahead: on local 4K files it
             // otherwise buffers compressed samples without limit and the
             // footprint grows for hours (Activity Monitor: 588 MB).
-            it.preferredForwardBufferDuration = 2
+            // 10 s of compressed samples: absorbs decode jitter without
+            // the unbounded growth that hit 588 MB (~20 MB of data).
+            it.preferredForwardBufferDuration = 10
             return it
         }
         let queue = AVQueuePlayer(items: playlist)
@@ -132,19 +134,21 @@ final class Saver: NSObject {
         _ = cur
     }
 
+    /// Gapless loop: top the queue up BEFORE it drains (removeAllItems
+    /// left the player empty at every clip boundary = visible freeze).
     private func refillIfNeeded() {
-        guard isActive, let queue = player, queue.items().isEmpty else { return }
+        guard isActive, let queue = player, queue.items().count <= 2 else { return }
         let videos = Settings.selectedURLs()
-        playlist = videos.map { url in
+        let items = videos.map { url in
             let it = AVPlayerItem(url: url)
-            it.preferredForwardBufferDuration = 2
+            it.preferredForwardBufferDuration = 10
             return it
         }
-        queue.removeAllItems()
-        for item in playlist {
+        for item in items {
             queue.insert(item, after: queue.items().last)
         }
-        NSLog("AerialLite: playlist refilled (\(playlist.count) videos)")
+        playlist = items
+        NSLog("AerialLite: loop topped up (+\(items.count) items queued)")
     }
 
     private func handleInput() {
