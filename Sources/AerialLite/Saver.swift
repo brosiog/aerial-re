@@ -11,10 +11,12 @@ enum SaverMode {
 final class Saver: NSObject {
     private var windows: [NSWindow] = []
     private var player: AVQueuePlayer?
-    private var playlist: [AVPlayerItem] = []
     private var startedAt = Date()
     private var monitors: [Any] = []
     private var heartbeat: Timer?
+    private var endObserver: NSObjectProtocol?
+    private var refillPool: [URL] = []
+    private var refillCursor = 0
     private var mode: SaverMode = .saver
     private(set) var isActive = false
 
@@ -30,7 +32,7 @@ final class Saver: NSObject {
         }
         isActive = true
 
-        playlist = videos.map { url in
+        let initial = videos.map { url in
             let it = AVPlayerItem(url: url)
             // Bound AVPlayer's forward read-ahead: on local 4K files it
             // otherwise buffers compressed samples without limit and the
@@ -40,15 +42,20 @@ final class Saver: NSObject {
             it.preferredForwardBufferDuration = 10
             return it
         }
-        let queue = AVQueuePlayer(items: playlist)
+        let queue = AVQueuePlayer(items: initial)
         queue.actionAtItemEnd = .advance
         queue.automaticallyWaitsToMinimizeStalling = false
         player = queue
+        refillPool = videos
+        refillCursor = 0
 
-        NotificationCenter.default.addObserver(
+        endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main
-        ) { [weak self] note in
-            guard let self, (note.object as? AVPlayerItem) === self.player?.currentItem else { return }
+        ) { [weak self] _ in
+            // No currentItem-identity guard: with .advance the current item
+            // has already moved on by the time this runs on main, so an
+            // identity check here silently drops every end event.
+            guard let self, self.isActive else { return }
             DispatchQueue.main.async { self.refillIfNeeded() }
         }
 
@@ -134,21 +141,28 @@ final class Saver: NSObject {
         _ = cur
     }
 
-    /// Gapless loop: top the queue up BEFORE it drains (removeAllItems
-    /// left the player empty at every clip boundary = visible freeze).
+    /// Per-clip-end maintenance, bounded in both directions: drop items
+    /// that played to end (finished items pin compressed-sample buffers)
+    /// and append one fresh item, so the queue size stays constant, the
+    /// advance stays gapless and playback never stops at the end of the
+    /// first pass (the old count<=2 guard never fired: played items were
+    /// never removed, so the count never dropped).
     private func refillIfNeeded() {
-        guard isActive, let queue = player, queue.items().count <= 2 else { return }
-        let videos = Settings.selectedURLs()
-        let items = videos.map { url in
-            let it = AVPlayerItem(url: url)
-            it.preferredForwardBufferDuration = 10
-            return it
+        guard isActive, let queue = player else { return }
+        let cur = queue.currentItem
+        for item in queue.items() where item !== cur {
+            let d = item.duration
+            if d.isValid && !d.isIndefinite, item.currentTime().seconds >= d.seconds - 0.25 {
+                queue.remove(item)
+            }
         }
-        for item in items {
-            queue.insert(item, after: queue.items().last)
-        }
-        playlist = items
-        NSLog("AerialLite: loop topped up (+\(items.count) items queued)")
+        guard !refillPool.isEmpty else { return }
+        let url = refillPool[refillCursor % refillPool.count]
+        refillCursor += 1
+        let it = AVPlayerItem(url: url)
+        it.preferredForwardBufferDuration = 10
+        queue.insert(it, after: queue.items().last)
+        NSLog("AerialLite: loop topped up (+1 item, queue \(queue.items().count) items)")
     }
 
     private func handleInput() {
@@ -161,11 +175,13 @@ final class Saver: NSObject {
         isActive = false
         player?.pause()
         player = nil
-        playlist = []
         for w in windows { w.orderOut(nil) }
         windows.removeAll()
         for m in monitors { NSEvent.removeMonitor(m) }
         monitors.removeAll()
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        refillPool = []
         heartbeat?.invalidate()
         heartbeat = nil
         NSLog("AerialLite: saver stopped")

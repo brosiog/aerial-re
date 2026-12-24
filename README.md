@@ -46,7 +46,10 @@ RAM. It is a feature of the renderer design, not a leak you can tune away.
 | measured footprint | ~1 GB | 27 MB app + ~28 MB decode XPC |
 
 Files: clips are listed from `CacheDir`, shuffled, queued in one
-`AVQueuePlayer` (`actionAtItemEnd = .advance`), refilled on drain. Fullscreen
+`AVQueuePlayer` (`actionAtItemEnd = .advance`); on every clip end the
+finished items are dropped from the queue and one fresh item appended, so
+the queue size stays constant, the advance stays gapless and playback never
+stops at the end of the first pass. Fullscreen
 borderless windows at `.screenSaver` level, one per screen. Idle-triggered
 agent: starts after `IdleDelay` s without HID input, quits on key/click
 (after a 2 s grace), stays resident (~30 MB) between runs.
@@ -112,9 +115,9 @@ Run 2026-12-22 (90 s, 4K playback on the lite side):
 | upstream Aerial, playing | user-reported | ~1 GB (source-documented backlog) |
 
 Footprint-growth fix: AVPlayer's forward read-ahead on local 4K files is now
-capped (`preferredForwardBufferDuration = 2`); measured flat at 25→26 MB over
-190 s, versus an uncapped instance that reached 588 MB (Activity Monitor)
-after hours. `bench.sh` now reports the Activity Monitor-equivalent task
+capped (`preferredForwardBufferDuration = 10`) and played queue items are
+trimmed at every clip end; measured flat at 25→26 MB over 160 s, versus an
+uncapped instance that reached 588 MB (Activity Monitor) after hours. `bench.sh` now reports the Activity Monitor-equivalent task
 footprint, not ps RSS.
 
 ## Verified on this machine (2026-12-22, arm64, macOS 27)
